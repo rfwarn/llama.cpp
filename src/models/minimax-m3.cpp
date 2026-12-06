@@ -24,15 +24,13 @@ void llama_model_minimax_m3::load_arch_hparams(llama_model_loader & ml) {
     ml.get_key(LLM_KV_ATTENTION_INDEXER_BLOCK_SIZE,    hparams.indexer_block_size);
     ml.get_key(LLM_KV_ATTENTION_INDEXER_LOCAL_BLOCKS,  hparams.indexer_local_blocks);
 
-    // Detect indexer tensors for GGUFs without indexer_types metadata.
-    for (uint32_t il = 0; il < hparams.n_layer(); ++il) {
-        const std::string name =
-            "blk." + std::to_string(il) + ".indexer.k_norm.weight";
-
-        hparams.is_indexer_full_impl[il] =
-            ml.get_tensor_meta(name.c_str()) != nullptr;
+    // Detect indexer tensors when metadata is absent.
+    if (!ml.get_key_or_arr(LLM_KV_ATTENTION_INDEXER_TYPES, hparams.is_indexer_full_impl, hparams.n_layer(), false)) {
+        for (uint32_t il = 0; il < hparams.n_layer(); ++il) {
+            const std::string name = tn(LLM_TENSOR_INDEXER_K_NORM, "weight", il).str();
+            hparams.is_indexer_full_impl[il] = ml.get_tensor_meta(name.c_str()) != nullptr;
+        }
     }
-    ml.get_key_or_arr(LLM_KV_ATTENTION_INDEXER_TYPES, hparams.is_indexer_full_impl, hparams.n_layer(), false);
 
     msa_p = {
         /*.blk          =*/ (int) hparams.indexer_block_size,
